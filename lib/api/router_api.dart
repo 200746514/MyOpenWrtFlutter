@@ -75,10 +75,7 @@ class RouterApi {
     request.headers.contentType = ContentType.json;
     request.write(jsonEncode(body));
     final response = await request.close().timeout(timeout);
-    final text = await response
-        .transform(utf8.decoder)
-        .join()
-        .timeout(timeout);
+    final text = await response.transform(utf8.decoder).join().timeout(timeout);
     if (response.statusCode != HttpStatus.ok) {
       throw ApiException('HTTP ${response.statusCode}（请确认地址/端口正确）');
     }
@@ -101,12 +98,7 @@ class RouterApi {
       'jsonrpc': '2.0',
       'id': _callId++,
       'method': 'call',
-      'params': [
-        _sessionId,
-        object,
-        method,
-        params ?? <String, dynamic>{},
-      ],
+      'params': [_sessionId, object, method, params ?? <String, dynamic>{}],
     };
 
     final json = await _post(body, long: long);
@@ -128,12 +120,13 @@ class RouterApi {
         _sessionId = null;
         await PrefsStore.clearSession();
         await login();
-        return call(object, method,
-            params: params, long: long, retried: true);
+        return call(object, method, params: params, long: long, retried: true);
       }
       if (first != 0) {
         final detail = result.length > 1 ? '${result[1]}' : '';
-        throw ApiException('ubus 返回错误码 $first${detail.isEmpty ? '' : ': $detail'}');
+        throw ApiException(
+          'ubus 返回错误码 $first${detail.isEmpty ? '' : ': $detail'}',
+        );
       }
       if (result.length > 1 && result[1] is Map) {
         return Map<String, dynamic>.from(result[1] as Map);
@@ -353,7 +346,11 @@ class RouterApi {
   }
 
   Future<void> restartInterface(String iface) async {
-    await call('network.interface.$iface', 'restart', params: {'interface': iface});
+    await call(
+      'network.interface.$iface',
+      'restart',
+      params: {'interface': iface},
+    );
   }
 
   // ============================ 设备 / 租约 ============================
@@ -363,11 +360,17 @@ class RouterApi {
     final byMac = <String, DhcpLease>{};
 
     // 租约文件、dhcp 与 firewall 配置互不依赖，并发读取
-    final hostsFuture = readUciConfig('dhcp')
-        .catchError((Object _) => <String, Map<String, String>>{});
-    final rulesFuture = readUciConfig('firewall')
-        .catchError((Object _) => <String, Map<String, String>>{});
-    final data = await call('file', 'read', params: {'path': '/tmp/dhcp.leases'});
+    final hostsFuture = readUciConfig(
+      'dhcp',
+    ).catchError((Object _) => <String, Map<String, String>>{});
+    final rulesFuture = readUciConfig(
+      'firewall',
+    ).catchError((Object _) => <String, Map<String, String>>{});
+    final data = await call(
+      'file',
+      'read',
+      params: {'path': '/tmp/dhcp.leases'},
+    );
     final content = (data?['data'] ?? '').toString();
     final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
 
@@ -378,8 +381,9 @@ class RouterApi {
       if (parts.length < 4) continue;
       final lease = DhcpLease();
       final expiry = int.tryParse(parts[0]) ?? 0;
-      lease.expires =
-          expiry <= 0 ? 0 : (expiry - now).clamp(0, 1 << 62).toInt();
+      lease.expires = expiry <= 0
+          ? 0
+          : (expiry - now).clamp(0, 1 << 62).toInt();
       lease.mac = parts[1];
       lease.ip = parts[2];
       lease.hostname = parts[3];
@@ -459,7 +463,8 @@ class RouterApi {
       if (fixedIp == entry.value['ip']) {
         final usedMac = entry.value['mac'];
         throw ApiException(
-            'IP $fixedIp 已被${usedMac == null ? '其他设备' : '设备 $usedMac'}固定');
+          'IP $fixedIp 已被${usedMac == null ? '其他设备' : '设备 $usedMac'}固定',
+        );
       }
     }
 
@@ -517,45 +522,54 @@ class RouterApi {
       final devices = await call('iwinfo', 'devices');
       if (devices != null && devices.isNotEmpty) {
         // 各射频互不依赖，并发读取 info 与 assoclist
-        final items = await Future.wait(devices.keys.map((key) async {
-          final wifi = WifiInfo()..ifname = key.toString();
-          final infoFuture = call('iwinfo', 'info',
-                  params: {'device': key.toString()})
-              .catchError((Object _) => null);
-          final assocFuture = call('iwinfo', 'assoclist',
-                  params: {'device': key.toString()})
-              .catchError((Object _) => null);
+        final items = await Future.wait(
+          devices.keys.map((key) async {
+            final wifi = WifiInfo()..ifname = key.toString();
+            final infoFuture = call(
+              'iwinfo',
+              'info',
+              params: {'device': key.toString()},
+            ).catchError((Object _) => null);
+            final assocFuture = call(
+              'iwinfo',
+              'assoclist',
+              params: {'device': key.toString()},
+            ).catchError((Object _) => null);
 
-          final info = await infoFuture;
-          if (info != null) {
-            got = true;
-            wifi.ssid = (info['ssid'] ?? '—').toString();
-            wifi.mode = (info['mode'] ?? '—').toString();
-            wifi.channel = (info['channel'] ?? '—').toString();
-            wifi.country = (info['country'] ?? '—').toString();
-            wifi.up = _asInt(info['channel']) != 0 || wifi.ssid != '—';
-            final enc = info['encryption'];
-            if (enc is Map) {
-              wifi.encryption =
-                  (enc['encryption'] ?? enc['description'] ?? '—').toString();
+            final info = await infoFuture;
+            if (info != null) {
+              got = true;
+              wifi.ssid = (info['ssid'] ?? '—').toString();
+              wifi.mode = (info['mode'] ?? '—').toString();
+              wifi.channel = (info['channel'] ?? '—').toString();
+              wifi.country = (info['country'] ?? '—').toString();
+              wifi.up = _asInt(info['channel']) != 0 || wifi.ssid != '—';
+              final enc = info['encryption'];
+              if (enc is Map) {
+                wifi.encryption =
+                    (enc['encryption'] ?? enc['description'] ?? '—').toString();
+              }
+              wifi.signal = _asInt(info['signal']);
             }
-            wifi.signal = _asInt(info['signal']);
-          }
 
-          final assoc = await assocFuture;
-          final results = assoc?['results'];
-          if (results is Map) {
-            results.forEach((mac, value) {
-              if (value is! Map) return;
-              wifi.clients.add(WifiClient()
-                ..mac = mac.toString()
-                ..signal = _asInt(value['signal'])
-                ..connectedTime = (value['connected_time'] ?? '—').toString()
-                ..hostname = (value['hostname'] ?? '').toString());
-            });
-          }
-          return wifi;
-        }));
+            final assoc = await assocFuture;
+            final results = assoc?['results'];
+            if (results is Map) {
+              results.forEach((mac, value) {
+                if (value is! Map) return;
+                wifi.clients.add(
+                  WifiClient()
+                    ..mac = mac.toString()
+                    ..signal = _asInt(value['signal'])
+                    ..connectedTime = (value['connected_time'] ?? '—')
+                        .toString()
+                    ..hostname = (value['hostname'] ?? '').toString(),
+                );
+              });
+            }
+            return wifi;
+          }),
+        );
         if (got) return items;
       }
     } catch (_) {}
@@ -598,12 +612,15 @@ class RouterApi {
       try {
         final assoc = await _execIwinfo([w.ifname, 'assoclist']);
         final mac = RegExp(
-            r'^([0-9A-Fa-f]{2}(?::[0-9A-Fa-f]{2}){5})\s+(-?\d+)\s*dBm',
-            multiLine: true);
+          r'^([0-9A-Fa-f]{2}(?::[0-9A-Fa-f]{2}){5})\s+(-?\d+)\s*dBm',
+          multiLine: true,
+        );
         for (final m in mac.allMatches(assoc)) {
-          w.clients.add(WifiClient()
-            ..mac = m.group(1) ?? ''
-            ..signal = int.tryParse(m.group(2) ?? '') ?? 0);
+          w.clients.add(
+            WifiClient()
+              ..mac = m.group(1) ?? ''
+              ..signal = int.tryParse(m.group(2) ?? '') ?? 0,
+          );
         }
       } catch (_) {}
     }
@@ -611,10 +628,11 @@ class RouterApi {
   }
 
   Future<String> _execIwinfo(List<String> args) async {
-    final data = await call('file', 'exec', params: {
-      'command': '/usr/bin/iwinfo',
-      'params': args,
-    });
+    final data = await call(
+      'file',
+      'exec',
+      params: {'command': '/usr/bin/iwinfo', 'params': args},
+    );
     return (data?['stdout'] ?? '').toString();
   }
 
@@ -630,13 +648,15 @@ class RouterApi {
       final mode = (sec['mode'] ?? '').trim();
       if (mode.isNotEmpty && mode.toLowerCase() != 'ap') continue;
 
-      list.add(WirelessConfig()
-        ..sid = entry.key
-        ..ssid = sec['ssid'] ?? ''
-        ..key = sec['key'] ?? ''
-        ..encryption = _firstNonEmpty([sec['encryption'], 'none']) ?? 'none'
-        ..device = _firstNonEmpty([sec['device'], sec['ifname'], '—']) ?? '—'
-        ..disabled = _truthy(sec['disabled']));
+      list.add(
+        WirelessConfig()
+          ..sid = entry.key
+          ..ssid = sec['ssid'] ?? ''
+          ..key = sec['key'] ?? ''
+          ..encryption = _firstNonEmpty([sec['encryption'], 'none']) ?? 'none'
+          ..device = _firstNonEmpty([sec['device'], sec['ifname'], '—']) ?? '—'
+          ..disabled = _truthy(sec['disabled']),
+      );
     }
     return list;
   }
@@ -751,7 +771,8 @@ class RouterApi {
     if (code != 0) {
       final msg = stderr.trim().isNotEmpty ? stderr : stdout;
       throw ApiException(
-          '执行失败 (code=$code)${msg.trim().isEmpty ? '' : ': ${msg.trim()}'}');
+        '执行失败 (code=$code)${msg.trim().isEmpty ? '' : ': ${msg.trim()}'}',
+      );
     }
     return stdout;
   }
@@ -775,13 +796,15 @@ class RouterApi {
       final sec = entry.value;
       final type = sec['.type'];
       if (type == 'config_subscribe') {
-        oc.subscribes.add(OpenClashSubscribe()
-          ..sid = entry.key
-          ..name = _emptyToNull(sec['name'])
-          ..address = _firstNonEmpty([sec['address'], sec['url']])
-          ..enabled = !sec.containsKey('enabled') || _truthy(sec['enabled'])
-          ..subUa = _emptyToNull(sec['sub_ua'])
-          ..subConvert = _emptyToNull(sec['sub_convert']));
+        oc.subscribes.add(
+          OpenClashSubscribe()
+            ..sid = entry.key
+            ..name = _emptyToNull(sec['name'])
+            ..address = _firstNonEmpty([sec['address'], sec['url']])
+            ..enabled = !sec.containsKey('enabled') || _truthy(sec['enabled'])
+            ..subUa = _emptyToNull(sec['sub_ua'])
+            ..subConvert = _emptyToNull(sec['sub_convert']),
+        );
       } else if (type == 'openclash' && global == null) {
         global = sec;
       } else {
@@ -798,7 +821,11 @@ class RouterApi {
     oc.httpPort = g['http_port'];
     oc.socksPort = g['socks_port'];
     oc.mixedPort = g['mixed_port'];
-    oc.proxyPort = _firstNonEmpty([g['proxy_port'], g['redir_port'], g['tproxy_port']]);
+    oc.proxyPort = _firstNonEmpty([
+      g['proxy_port'],
+      g['redir_port'],
+      g['tproxy_port'],
+    ]);
     oc.dnsPort = g['dns_port'];
     oc.cnPort = g['cn_port'];
     oc.coreType = g['core_type'];
@@ -806,7 +833,8 @@ class RouterApi {
 
     final current = oc.currentConfigName;
     for (final s in oc.subscribes) {
-      s.isCurrent = current != null &&
+      s.isCurrent =
+          current != null &&
           s.name != null &&
           current.toLowerCase() == s.name!.toLowerCase();
     }
@@ -818,8 +846,15 @@ class RouterApi {
   }
 
   Future<void> addOpenClashSubscribe(
-      String name, String address, bool enabled) async {
-    final sid = (await _execUci(['add', 'openclash', 'config_subscribe'])).trim();
+    String name,
+    String address,
+    bool enabled,
+  ) async {
+    final sid = (await _execUci([
+      'add',
+      'openclash',
+      'config_subscribe',
+    ])).trim();
     if (sid.isEmpty) throw ApiException('创建订阅配置失败');
     await _execUci(['set', 'openclash.$sid.name=$name']);
     await _execUci(['set', 'openclash.$sid.address=$address']);
@@ -832,12 +867,18 @@ class RouterApi {
     String? name,
     String? address,
     required bool enabled,
+    bool makeCurrent = false,
   }) async {
     if (name != null) await _execUci(['set', 'openclash.$sid.name=$name']);
     if (address != null) {
       await _execUci(['set', 'openclash.$sid.address=$address']);
     }
     await _execUci(['set', 'openclash.$sid.enabled=${enabled ? '1' : '0'}']);
+    // 启用时同时将该订阅设为当前使用
+    if (enabled && makeCurrent) {
+      final curName = name ?? _firstNonEmpty([sid]);
+      await _execUci(['set', 'openclash.config.current=$curName']);
+    }
     await _execUci(['commit', 'openclash']);
   }
 
@@ -868,11 +909,271 @@ class RouterApi {
     return '已开始更新订阅，OpenClash 会自动重启生效';
   }
 
+  /// 启停 OpenClash，行为与 LuCI 状态页的开关一致。
+  Future<String> setOpenClashEnabled(bool enabled) async {
+    await _execUci(['set', 'openclash.config.enable=${enabled ? '1' : '0'}']);
+    await _execUci(['commit', 'openclash']);
+    return execInit('openclash', enabled ? 'start' : 'stop');
+  }
+
+  /// 重启 OpenClash。
+  Future<String> restartOpenClash() async {
+    await _execUci(['set', 'openclash.config.enable=1']);
+    await _execUci(['commit', 'openclash']);
+    return execInit('openclash', 'restart');
+  }
+
+  /// 读取订阅余量：在路由器上请求订阅地址并解析 subscription-userinfo。
+  Future<OpenClashSubInfo> getOpenClashSubInfo(
+    String url, {
+    String? subUa,
+  }) async {
+    final ua = (subUa != null && subUa.trim().isNotEmpty)
+        ? subUa.trim()
+        : 'clash-verge/v2.4.5';
+    var output = await _curlHeaders(url, ua);
+    var code = _httpCodeOf(output);
+    if (code != 200) {
+      // 与 LuCI 一致：部分机场需要 Quantumultx UA 才返回订阅信息
+      output = await _curlHeaders(url, 'Quantumultx');
+      code = _httpCodeOf(output);
+    }
+    if (code != 200) {
+      throw ApiException(code == 0 ? '订阅地址无法访问' : '订阅地址返回 HTTP $code');
+    }
+    return OpenClashSubInfo.parse(output);
+  }
+
+  static int _httpCodeOf(String raw) {
+    final match = RegExp(r'http_code=(\d+)').firstMatch(raw);
+    return int.tryParse(match?.group(1) ?? '') ?? 0;
+  }
+
+  Future<String> _curlHeaders(String url, String ua) async {
+    final data = await call(
+      'file',
+      'exec',
+      long: true,
+      params: {
+        'command': 'curl',
+        'params': [
+          '-sLI',
+          '-X',
+          'GET',
+          '-m',
+          '5',
+          '--retry',
+          '2',
+          '-w',
+          '\nhttp_code=%{http_code}',
+          '-H',
+          'User-Agent: $ua',
+          url,
+        ],
+      },
+    );
+    final code = _asInt(data?['code'], fallback: -1);
+    final stdout = (data?['stdout'] ?? '').toString();
+    final stderr = (data?['stderr'] ?? '').toString().trim();
+    if (code != 0 && _httpCodeOf(stdout) == 0) {
+      throw ApiException('订阅流量查询失败${stderr.isEmpty ? '' : '：$stderr'}');
+    }
+    return stdout;
+  }
+
+  // ============================ OpenConnect ============================
+
+  static final _ifaceNamePattern = RegExp(r'^[a-zA-Z_][a-zA-Z0-9_]{0,15}$');
+
+  /// 读取所有 proto=openconnect 的网络接口，并通过 network.interface dump
+  /// 补全连接状态（是否 up、设备名、获取到的 IPv4）。
+  Future<List<OpenConnectProfile>> getOpenConnect() async {
+    final sections = await readUciConfig('network');
+    final profiles = <OpenConnectProfile>[];
+    for (final entry in sections.entries) {
+      final sec = entry.value;
+      if (sec['.type'] != 'interface') continue;
+      if ((sec['proto'] ?? '').trim() != 'openconnect') continue;
+      profiles.add(
+        OpenConnectProfile()
+          ..sid = entry.key
+          ..uri = _firstNonEmpty([sec['uri'], sec['server']])
+          ..username = _emptyToNull(sec['username'])
+          ..password = _emptyToNull(sec['password'])
+          ..password2 = _emptyToNull(sec['password2'])
+          ..vpnProtocol = _emptyToNull(sec['vpn_protocol'])
+          ..authgroup = _emptyToNull(sec['authgroup'])
+          ..serverhash = _emptyToNull(sec['serverhash'])
+          ..proxy = _emptyToNull(sec['proxy'])
+          ..mtu = _emptyToNull(sec['mtu'])
+          ..defaultroute = _emptyToNull(sec['defaultroute'])
+          ..disabled = _truthy(sec['disabled'])
+          ..auto = sec['auto'] == null ? true : _truthy(sec['auto']),
+      );
+    }
+    if (profiles.isEmpty) {
+      throw ApiException('未检测到 OpenConnect 配置（/etc/config/network 中无 proto=openconnect 的接口）');
+    }
+
+    final dump = await call('network.interface', 'dump')
+        .catchError((Object _) => null);
+    final byName = <String, Map<String, dynamic>>{};
+    final interfaces = dump?['interface'];
+    if (interfaces is List) {
+      for (final raw in interfaces) {
+        if (raw is! Map) continue;
+        final item = Map<String, dynamic>.from(raw);
+        final name = (item['interface'] ?? item['name'] ?? '').toString();
+        if (name.isNotEmpty) byName[name] = item;
+      }
+    }
+    for (final p in profiles) {
+      final item = byName[p.sid];
+      if (item == null) continue;
+      p.running = item['up'] == true;
+      final dev = (item['device'] ?? '').toString();
+      if (dev.isNotEmpty) p.device = dev;
+      final v4 = item['ipv4-address'];
+      if (v4 is List && v4.isNotEmpty && v4.first is Map) {
+        final addr = ((v4.first as Map)['address'] ?? '').toString();
+        if (addr.isNotEmpty) p.ipv4Addr = addr;
+      }
+    }
+    return profiles;
+  }
+
+  /// 新增一个 OpenConnect 接口（section id 即接口名）。
+  Future<void> addOpenConnectProfile({
+    required String name,
+    required String uri,
+    required String username,
+    required String password,
+    String vpnProtocol = 'anyconnect',
+    String? authgroup,
+    bool defaultroute = false,
+    String? mtu,
+  }) async {
+    if (!_ifaceNamePattern.hasMatch(name)) {
+      throw ApiException('接口名只能以字母/下划线开头，含字母数字下划线，最长 16 位');
+    }
+    final sections = await readUciConfig('network');
+    if (sections.containsKey(name)) {
+      throw ApiException('接口名 $name 已存在');
+    }
+    await _execUci(['set', 'network.$name=interface']);
+    await _execUci(['set', 'network.$name.proto=openconnect']);
+    await _execUci(['set', 'network.$name.uri=$uri']);
+    await _execUci(['set', 'network.$name.username=$username']);
+    await _execUci(['set', 'network.$name.password=$password']);
+    await _execUci(['set', 'network.$name.vpn_protocol=$vpnProtocol']);
+    if (authgroup != null && authgroup.trim().isNotEmpty) {
+      await _execUci(['set', 'network.$name.authgroup=${authgroup.trim()}']);
+    }
+    await _execUci(['set', 'network.$name.defaultroute=${defaultroute ? '1' : '0'}']);
+    if (mtu != null && mtu.trim().isNotEmpty) {
+      await _execUci(['set', 'network.$name.mtu=${mtu.trim()}']);
+    }
+    await _execUci(['commit', 'network']);
+  }
+
+  /// 更新 OpenConnect 接口配置。传入 null 表示不修改该项。
+  Future<void> updateOpenConnectProfile(
+    String sid, {
+    String? uri,
+    String? username,
+    String? password,
+    String? vpnProtocol,
+    String? authgroup,
+    bool? defaultroute,
+    String? mtu,
+    bool? disabled,
+  }) async {
+    if (uri != null) await _execUci(['set', 'network.$sid.uri=$uri']);
+    if (username != null) {
+      await _execUci(['set', 'network.$sid.username=$username']);
+    }
+    if (password != null) {
+      await _execUci(['set', 'network.$sid.password=$password']);
+    }
+    if (vpnProtocol != null) {
+      await _execUci(['set', 'network.$sid.vpn_protocol=$vpnProtocol']);
+    }
+    if (authgroup != null) {
+      if (authgroup.trim().isEmpty) {
+        await _execUci(['delete', 'network.$sid.authgroup']);
+      } else {
+        await _execUci(['set', 'network.$sid.authgroup=${authgroup.trim()}']);
+      }
+    }
+    if (defaultroute != null) {
+      await _execUci(['set', 'network.$sid.defaultroute=${defaultroute ? '1' : '0'}']);
+    }
+    if (mtu != null) {
+      if (mtu.trim().isEmpty) {
+        await _execUci(['delete', 'network.$sid.mtu']);
+      } else {
+        await _execUci(['set', 'network.$sid.mtu=${mtu.trim()}']);
+      }
+    }
+    if (disabled != null) {
+      await _execUci(['set', 'network.$sid.disabled=${disabled ? '1' : '0'}']);
+    }
+    await _execUci(['commit', 'network']);
+  }
+
+  Future<void> deleteOpenConnectProfile(String sid) async {
+    // 先尝试断开连接（失败忽略，可能本来就未连接）
+    try {
+      await setOpenConnectUp(sid, false);
+    } catch (_) {}
+    await _execUci(['delete', 'network.$sid']);
+    await _execUci(['commit', 'network']);
+  }
+
+  /// 连接 / 断开 OpenConnect 接口（等价 ifup / ifdown）。
+  Future<void> setOpenConnectUp(String sid, bool up) async {
+    final data = await call(
+      'file',
+      'exec',
+      long: true,
+      params: {
+        'command': up ? '/sbin/ifup' : '/sbin/ifdown',
+        'params': [sid],
+      },
+    );
+    final code = _asInt(data?['code'], fallback: -1);
+    if (code != 0) {
+      final err = (data?['stderr'] ?? '').toString().trim();
+      throw ApiException('${up ? '连接' : '断开'}失败${err.isEmpty ? '' : '：$err'}');
+    }
+  }
+
+  /// 轮询接口状态，直到达到期望的 up/down 或超时，返回最新配置列表。
+  ///
+  /// `ifup/ifdown` 只是触发 netifd 异步建立/拆除隧道（几十毫秒即返回），
+  /// 真正的连接结果需要等待数秒，故不能在调用后立刻读状态。
+  Future<List<OpenConnectProfile>> waitOpenConnect(
+    String sid,
+    bool up, {
+    Duration timeout = const Duration(seconds: 30),
+  }) async {
+    final deadline = DateTime.now().add(timeout);
+    var list = await getOpenConnect();
+    while (DateTime.now().isBefore(deadline)) {
+      final match = list.where((p) => p.sid == sid).toList();
+      if (match.isNotEmpty && match.first.running == up) break;
+      await Future<void>.delayed(const Duration(milliseconds: 1500));
+      list = await getOpenConnect();
+    }
+    return list;
+  }
+
   // ============================ UCI 辅助 ============================
 
   /// 读取 UCI 配置：sectionId -> {选项: 值}（含 .type）。
   Future<Map<String, Map<String, String>>> readUciConfig(
-      String configName) async {
+    String configName,
+  ) async {
     final result = <String, Map<String, String>>{};
     try {
       final data = await call('uci', 'get', params: {'config': configName});
@@ -920,10 +1221,14 @@ class RouterApi {
   }
 
   Future<String> execShell(String cmd) async {
-    final data = await call('file', 'exec', params: {
-      'command': '/bin/sh',
-      'params': ['-c', cmd],
-    });
+    final data = await call(
+      'file',
+      'exec',
+      params: {
+        'command': '/bin/sh',
+        'params': ['-c', cmd],
+      },
+    );
     return (data?['stdout'] ?? '').toString();
   }
 
@@ -933,17 +1238,13 @@ class RouterApi {
       'file',
       'exec',
       long: true,
-      params: {
-        'command': '/sbin/uci',
-        'params': args,
-      },
+      params: {'command': '/sbin/uci', 'params': args},
     );
     final code = _asInt(data?['code'], fallback: -1);
     final stdout = (data?['stdout'] ?? '').toString();
     if (code != 0) {
       final err = (data?['stderr'] ?? '').toString().trim();
-      throw ApiException(
-          'UCI 操作失败${err.isEmpty ? '' : '：$err'}');
+      throw ApiException('UCI 操作失败${err.isEmpty ? '' : '：$err'}');
     }
     return stdout;
   }
@@ -974,8 +1275,7 @@ class RouterApi {
     return null;
   }
 
-  static String? _emptyToNull(String? v) =>
-      (v == null || v.isEmpty) ? null : v;
+  static String? _emptyToNull(String? v) => (v == null || v.isEmpty) ? null : v;
 
   static String _unquoteUci(String v) {
     var s = v.trim();

@@ -34,6 +34,13 @@ class Fmt {
 
   static String load(double value) => value.toStringAsFixed(2);
 
+  /// 整数千分位格式化，例如 312500 -> "312,500"。
+  static String number(num value) {
+    final s = value.toStringAsFixed(0);
+    final reg = RegExp(r'\B(?=(\d{3})+(?!\d))');
+    return s.replaceAllMapped(reg, (m) => ',');
+  }
+
   static String rate(int bytesDiff, int msDiff) {
     if (msDiff <= 0 || bytesDiff < 0) return '0 B/s';
     final bps = bytesDiff * 1000 / msDiff;

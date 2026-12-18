@@ -201,3 +201,145 @@ class OpenClashConfig {
     }
   }
 }
+
+/// OpenClash 订阅流量信息，解析自订阅响应的 subscription-userinfo 头。
+class OpenClashSubInfo {
+  OpenClashSubInfo();
+
+  /// 订阅是否返回了流量信息。
+  bool supported = false;
+
+  /// 总流量（字节），0 表示不限制。
+  int? total;
+
+  /// 已用流量（字节）。
+  int? used;
+
+  /// 到期时间（Unix 秒），0 表示长期有效。
+  int? expire;
+
+  /// 剩余天数，已过期时为 0。
+  int? daysLeft;
+
+  /// 剩余百分比（0-100）。
+  double remainingPercent = 0;
+
+  bool get unlimited => supported && (total ?? 0) <= 0;
+  bool get longTerm => supported && expire == 0;
+  bool get expired => (daysLeft ?? 1) <= 0;
+
+  /// 从 curl 输出的响应头中解析余量信息。
+  factory OpenClashSubInfo.parse(String raw, {DateTime? now}) {
+    final info = OpenClashSubInfo();
+    final line = raw
+        .split(RegExp(r'\r?\n'))
+        .map((e) => e.trim())
+        .firstWhere(
+          (e) => e.toLowerCase().contains('subscription-userinfo'),
+          orElse: () => '',
+        );
+    if (line.isEmpty) return info;
+
+    int? pick(String key) =>
+        int.tryParse(RegExp('$key=(\\d+)').firstMatch(line)?.group(1) ?? '');
+
+    final upload = pick('upload');
+    final download = pick('download');
+    final total = pick('total');
+    final expire = pick('expire');
+    final used = upload != null && download != null ? upload + download : null;
+
+    info
+      ..supported = true
+      ..total = total
+      ..used = used
+      ..expire = expire;
+
+    if (expire != null && expire > 0) {
+      final seconds = (now ?? DateTime.now()).millisecondsSinceEpoch ~/ 1000;
+      final left = ((expire - seconds) / 86400).ceil();
+      info.daysLeft = left < 0 ? 0 : left;
+    }
+
+    if (used != null && total != null) {
+      info.remainingPercent = total > 0
+          ? (((total - used) / total) * 100).clamp(0, 100).toDouble()
+          : 100;
+    } else if (total != null && total > 0) {
+      info.remainingPercent = 100;
+    }
+    return info;
+  }
+}
+
+/// OpenConnect VPN 配置（/etc/config/network 中 proto=openconnect 的接口段）。
+class OpenConnectProfile {
+  /// UCI section id，同时也是网络接口名（如 oc0）。
+  String sid = '';
+
+  /// VPN 服务器地址（新版选项 uri，兼容旧版 server）。
+  String? uri;
+  String? username;
+  String? password;
+  String? password2;
+
+  /// 协议：anyconnect / nc / gp / pulse / f5 / fortinet / array。
+  String? vpnProtocol;
+  String? authgroup;
+  String? serverhash;
+  String? proxy;
+  String? mtu;
+
+  /// 是否作为默认路由：'1' 全局，'0' 不作为默认路由。
+  String? defaultroute;
+
+  /// 接口是否被禁用（netifd disabled）。
+  bool disabled = false;
+
+  /// 开机是否自动连接（netifd auto，缺省为开）。
+  bool auto = true;
+
+  /// 运行时状态：接口是否已 up（已连接）。
+  bool running = false;
+
+  /// 连接后的三层设备名（如 vpn-oc0）。
+  String? device;
+
+  /// 连接后获取的 IPv4 地址。
+  String? ipv4Addr;
+
+  String get name => sid;
+
+  String get serverDisplay {
+    final s = uri?.trim() ?? '';
+    return s.isEmpty ? '(未设置服务器)' : s;
+  }
+
+  String get protocolDisplay {
+    switch (vpnProtocol) {
+      case 'anyconnect':
+        return 'AnyConnect';
+      case 'gp':
+        return 'GlobalProtect';
+      case 'pulse':
+        return 'Pulse';
+      case 'nc':
+        return 'Network Connect';
+      case 'f5':
+        return 'F5';
+      case 'fortinet':
+        return 'Fortinet';
+      case 'array':
+        return 'Array';
+      default:
+        return vpnProtocol ?? 'AnyConnect';
+    }
+  }
+
+  String get defaultrouteDisplay {
+    if (defaultroute == '0') return '不作为默认路由';
+    if (defaultroute == '1') return '全局默认路由';
+    return '默认';
+  }
+}
+

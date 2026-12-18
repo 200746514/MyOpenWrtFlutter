@@ -21,7 +21,7 @@ class _OpenClashPageState extends State<OpenClashPage> {
   String? _error;
   bool _loading = true;
   bool _busy = false;
-  bool _updating = false;
+  bool _serviceToggling = false;
 
   @override
   void initState() {
@@ -119,6 +119,25 @@ class _OpenClashPageState extends State<OpenClashPage> {
                 ),
                 const Spacer(),
                 BadgeChip(config.proxyModeDisplay, color: AppTheme.secondary),
+                const SizedBox(width: 10),
+                IconButton(
+                  icon: const Icon(Icons.restart_alt_rounded, size: 22),
+                  tooltip: '重启',
+                  style: IconButton.styleFrom(
+                    foregroundColor: AppTheme.primary,
+                  ),
+                  onPressed: _serviceToggling || !config.running
+                      ? null
+                      : _restartService,
+                ),
+                Transform.scale(
+                  scale: 0.85,
+                  child: Switch.adaptive(
+                    value: config.running,
+                    activeTrackColor: AppTheme.primary,
+                    onChanged: _serviceToggling ? null : _toggleService,
+                  ),
+                ),
               ],
             ),
             const SizedBox(height: 12),
@@ -132,47 +151,18 @@ class _OpenClashPageState extends State<OpenClashPage> {
         ),
       ),
       const SizedBox(height: 12),
-      Row(
-        children: [
-          Expanded(
-            child: FilledButton.icon(
-              style: FilledButton.styleFrom(
-                padding: const EdgeInsets.symmetric(vertical: 13),
-                backgroundColor: AppTheme.secondary,
-              ),
-              onPressed: _updating ? null : _updateSubscriptions,
-              icon: _updating
-                  ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.white,
-                      ),
-                    )
-                  : const Icon(Icons.cloud_download_rounded, size: 18),
-              label: Text(_updating ? '正在更新…' : '更新订阅'),
-            ),
+      OutlinedButton.icon(
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size.fromHeight(48),
+          foregroundColor: AppTheme.primary,
+          side: BorderSide(color: AppTheme.primary.withValues(alpha: 0.5)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
           ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(
-                padding: const EdgeInsets.symmetric(vertical: 13),
-                foregroundColor: AppTheme.primary,
-                side: BorderSide(
-                  color: AppTheme.primary.withValues(alpha: 0.5),
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(20),
-                ),
-              ),
-              onPressed: _busy ? null : () => _showSubscribeDialog(),
-              icon: const Icon(Icons.add_rounded, size: 18),
-              label: const Text('添加订阅'),
-            ),
-          ),
-        ],
+        ),
+        onPressed: _busy ? null : () => _showSubscribeDialog(),
+        icon: const Icon(Icons.add_rounded, size: 18),
+        label: const Text('添加订阅'),
       ),
       const SectionTitle('订阅列表'),
       if (config.subscribes.isEmpty)
@@ -201,6 +191,44 @@ class _OpenClashPageState extends State<OpenClashPage> {
     ];
   }
 
+  Future<void> _toggleService(bool value) async {
+    setState(() => _serviceToggling = true);
+    try {
+      final msg = await _api.setOpenClashEnabled(value);
+      if (!mounted) return;
+      showToast(context, msg);
+      await _load();
+    } catch (e) {
+      if (!mounted) return;
+      showToast(context, '操作失败：${e is ApiException ? e.message : e}');
+    } finally {
+      if (mounted) setState(() => _serviceToggling = false);
+    }
+  }
+
+  Future<void> _restartService() async {
+    final ok = await showConfirmDialog(
+      context,
+      title: '重启 OpenClash',
+      message: '确定要重启 OpenClash 吗？代理会短暂中断。',
+      confirmText: '重启',
+    );
+    if (!ok || !mounted) return;
+    setState(() => _serviceToggling = true);
+    try {
+      final msg = await _api.restartOpenClash();
+      if (!mounted) return;
+      showToast(context, msg);
+      await Future<void>.delayed(const Duration(milliseconds: 800));
+      await _load();
+    } catch (e) {
+      if (!mounted) return;
+      showToast(context, '重启失败：${e is ApiException ? e.message : e}');
+    } finally {
+      if (mounted) setState(() => _serviceToggling = false);
+    }
+  }
+
   Future<void> _showSubscribeDialog([OpenClashSubscribe? existing]) async {
     final result = await showDialog<_SubscribeResult>(
       context: context,
@@ -215,7 +243,10 @@ class _OpenClashPageState extends State<OpenClashPage> {
     try {
       if (existing == null) {
         await _api.addOpenClashSubscribe(
-            result.name, result.address, result.enabled);
+          result.name,
+          result.address,
+          result.enabled,
+        );
       } else {
         await _api.updateOpenClashSubscribe(
           existing.sid,
@@ -238,16 +269,31 @@ class _OpenClashPageState extends State<OpenClashPage> {
   Future<void> _toggle(OpenClashSubscribe sub, bool value) async {
     setState(() => _busy = true);
     try {
-      await _api.updateOpenClashSubscribe(sub.sid, enabled: value);
+      await _api.updateOpenClashSubscribe(
+        sub.sid,
+        enabled: value,
+        makeCurrent: value,
+      );
       if (!mounted) return;
-      setState(() {
-        sub.enabled = value;
-      });
+      sub.enabled = value;
+      if (value) {
+        try {
+          await _api.updateOpenClashSubscriptions();
+        } catch (e) {
+          if (!mounted) return;
+          showToast(context, '更新失败：${e is ApiException ? e.message : e}');
+        }
+      }
+      await _load();
     } catch (e) {
       if (!mounted) return;
       showToast(context, '操作失败：${e is ApiException ? e.message : e}');
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        setState(() {
+          _busy = false;
+        });
+      }
     }
   }
 
@@ -270,21 +316,11 @@ class _OpenClashPageState extends State<OpenClashPage> {
       if (!mounted) return;
       showToast(context, '删除失败：${e is ApiException ? e.message : e}');
     } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  Future<void> _updateSubscriptions() async {
-    setState(() => _updating = true);
-    try {
-      final message = await _api.updateOpenClashSubscriptions();
-      if (!mounted) return;
-      showToast(context, message);
-    } catch (e) {
-      if (!mounted) return;
-      showToast(context, '更新失败：${e is ApiException ? e.message : e}');
-    } finally {
-      if (mounted) setState(() => _updating = false);
+      if (mounted) {
+        setState(() {
+          _busy = false;
+        });
+      }
     }
   }
 }
@@ -322,8 +358,11 @@ class _SubscribeCard extends StatelessWidget {
                   borderRadius: BorderRadius.circular(12),
                   color: AppTheme.secondary.withValues(alpha: 0.14),
                 ),
-                child: const Icon(Icons.link_rounded,
-                    size: 18, color: AppTheme.secondary),
+                child: const Icon(
+                  Icons.link_rounded,
+                  size: 18,
+                  color: AppTheme.secondary,
+                ),
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -343,12 +382,9 @@ class _SubscribeCard extends StatelessWidget {
                             ),
                           ),
                         ),
-                        if (subscribe.isCurrent) ...[
+                        if (subscribe.isCurrent && subscribe.enabled) ...[
                           const SizedBox(width: 6),
-                          const BadgeChip(
-                            '当前使用',
-                            color: Color(0xFF27C281),
-                          ),
+                          const BadgeChip('当前使用', color: Color(0xFF27C281)),
                         ],
                       ],
                     ),
@@ -426,10 +462,12 @@ class _SubscribeDialog extends StatefulWidget {
 }
 
 class _SubscribeDialogState extends State<_SubscribeDialog> {
-  late final TextEditingController _nameCtrl =
-      TextEditingController(text: widget.existing?.name ?? '');
-  late final TextEditingController _addrCtrl =
-      TextEditingController(text: widget.existing?.address ?? '');
+  late final TextEditingController _nameCtrl = TextEditingController(
+    text: widget.existing?.name ?? '',
+  );
+  late final TextEditingController _addrCtrl = TextEditingController(
+    text: widget.existing?.address ?? '',
+  );
   late bool _enabled = widget.existing?.enabled ?? true;
   String? _nameError;
   String? _addrError;
@@ -444,9 +482,11 @@ class _SubscribeDialogState extends State<_SubscribeDialog> {
   void _submit() {
     final name = _nameCtrl.text.trim();
     final address = _addrCtrl.text.trim();
-    final duplicate = widget.all.any((s) =>
-        s.sid != widget.existing?.sid &&
-        (s.name ?? '').toLowerCase() == name.toLowerCase());
+    final duplicate = widget.all.any(
+      (s) =>
+          s.sid != widget.existing?.sid &&
+          (s.name ?? '').toLowerCase() == name.toLowerCase(),
+    );
 
     setState(() {
       _nameError = null;

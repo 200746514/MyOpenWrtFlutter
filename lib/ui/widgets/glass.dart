@@ -49,11 +49,15 @@ class PageHeader extends StatelessWidget {
     required this.title,
     this.subtitle,
     this.trailing,
+    this.showBack = false,
   });
 
   final String title;
   final String? subtitle;
   final Widget? trailing;
+
+  /// 作为独立路由页面时显示返回按钮。
+  final bool showBack;
 
   @override
   Widget build(BuildContext context) {
@@ -61,6 +65,18 @@ class PageHeader extends StatelessWidget {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
+        if (showBack) ...[
+          IconButton(
+            icon: Icon(
+              Icons.arrow_back_rounded,
+              size: 22,
+              color: scheme.onSurface,
+            ),
+            onPressed: () => Navigator.of(context).maybePop(),
+            tooltip: '返回',
+          ),
+          const SizedBox(width: 4),
+        ],
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -278,10 +294,7 @@ class EmptyView extends StatelessWidget {
                 color: AppTheme.textSecondary(context),
               ),
             ),
-            if (action != null) ...[
-              const SizedBox(height: 18),
-              action!,
-            ],
+            if (action != null) ...[const SizedBox(height: 18), action!],
           ],
         ),
       ),

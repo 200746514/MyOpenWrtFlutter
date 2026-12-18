@@ -8,10 +8,7 @@ import '../widgets/glass.dart';
 
 /// WiFi 页：无线状态与关联客户端。
 class WifiPage extends StatefulWidget {
-  const WifiPage({super.key, this.active = true});
-
-  /// 当前是否为可见标签页；从其他标签返回时自动刷新。
-  final bool active;
+  const WifiPage({super.key});
 
   @override
   State<WifiPage> createState() => _WifiPageState();
@@ -28,14 +25,6 @@ class _WifiPageState extends State<WifiPage> {
   void initState() {
     super.initState();
     _load();
-  }
-
-  @override
-  void didUpdateWidget(covariant WifiPage oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.active && !oldWidget.active) {
-      _load();
-    }
   }
 
   Future<void> _load() async {
@@ -59,8 +48,7 @@ class _WifiPageState extends State<WifiPage> {
     }
   }
 
-  int get _clientCount =>
-      _list.fold(0, (sum, w) => sum + w.clients.length);
+  int get _clientCount => _list.fold(0, (sum, w) => sum + w.clients.length);
 
   /// 读取无线配置，选择后弹出名称/密码编辑框。
   Future<void> _openWifiSettings() async {
@@ -157,8 +145,7 @@ class _WifiPageState extends State<WifiPage> {
                   trailing: Icon(
                     Icons.chevron_right_rounded,
                     size: 20,
-                    color: AppTheme.textSecondary(ctx)
-                        .withValues(alpha: 0.7),
+                    color: AppTheme.textSecondary(ctx).withValues(alpha: 0.7),
                   ),
                   onTap: () => Navigator.pop(ctx, cfg),
                 ),
@@ -192,76 +179,82 @@ class _WifiPageState extends State<WifiPage> {
 
   @override
   Widget build(BuildContext context) {
-    return SafeArea(
-      bottom: false,
-      child: RefreshIndicator(
-        onRefresh: _load,
-        color: AppTheme.primary,
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 130),
-          children: [
-            PageHeader(
-              title: 'WiFi',
-              subtitle: _list.isEmpty
-                  ? '无线网络状态'
-                  : '${_list.length} 个射频 · $_clientCount 台设备已连接',
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  IconButton(
-                    icon: const Icon(Icons.tune_rounded, size: 22),
-                    onPressed: _openWifiSettings,
-                    tooltip: '修改 WiFi 名称/密码',
+    return Stack(
+      children: [
+        const Positioned.fill(child: AuroraBackground()),
+        SafeArea(
+          bottom: false,
+          child: RefreshIndicator(
+            onRefresh: _load,
+            color: AppTheme.primary,
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+              children: [
+                PageHeader(
+                  showBack: true,
+                  title: 'WiFi',
+                  subtitle: _list.isEmpty
+                      ? '无线网络状态'
+                      : '${_list.length} 个射频 · $_clientCount 台设备已连接',
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        icon: const Icon(Icons.tune_rounded, size: 22),
+                        onPressed: _openWifiSettings,
+                        tooltip: '修改 WiFi 名称/密码',
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.refresh_rounded, size: 22),
+                        onPressed: _load,
+                        tooltip: '刷新',
+                      ),
+                    ],
                   ),
-                  IconButton(
-                    icon: const Icon(Icons.refresh_rounded, size: 22),
-                    onPressed: _load,
-                    tooltip: '刷新',
-                  ),
+                ),
+                const SizedBox(height: 18),
+                if (_loading && _list.isEmpty)
+                  const GlassCard(
+                    child: SizedBox(
+                      height: 160,
+                      child: Center(
+                        child: CircularProgressIndicator(strokeWidth: 2.4),
+                      ),
+                    ),
+                  )
+                else if (_list.isEmpty)
+                  GlassCard(
+                    child: EmptyView(
+                      icon: Icons.wifi_off_rounded,
+                      text: _error ?? '未读取到无线信息（路由器可能未启用 WiFi 或固件不支持）',
+                      action: FilledButton.icon(
+                        onPressed: _load,
+                        icon: const Icon(Icons.refresh_rounded, size: 18),
+                        label: const Text('重试'),
+                      ),
+                    ),
+                  )
+                else ...[
+                  if (_error != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: BadgeChip(
+                        '刷新失败：$_error',
+                        color: const Color(0xFFD64545),
+                        icon: Icons.error_outline_rounded,
+                      ),
+                    ),
+                  for (final wifi in _list) ...[
+                    _WifiCard(info: wifi),
+                    const SizedBox(height: 12),
+                  ],
                 ],
-              ),
-            ),
-            const SizedBox(height: 18),
-            if (_loading && _list.isEmpty)
-              const GlassCard(
-                child: SizedBox(
-                  height: 160,
-                  child: Center(
-                    child: CircularProgressIndicator(strokeWidth: 2.4),
-                  ),
-                ),
-              )
-            else if (_list.isEmpty)
-              GlassCard(
-                child: EmptyView(
-                  icon: Icons.wifi_off_rounded,
-                  text: _error ?? '未读取到无线信息（路由器可能未启用 WiFi 或固件不支持）',
-                  action: FilledButton.icon(
-                    onPressed: _load,
-                    icon: const Icon(Icons.refresh_rounded, size: 18),
-                    label: const Text('重试'),
-                  ),
-                ),
-              )
-            else ...[
-              if (_error != null)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: BadgeChip(
-                    '刷新失败：$_error',
-                    color: const Color(0xFFD64545),
-                    icon: Icons.error_outline_rounded,
-                  ),
-                ),
-              for (final wifi in _list) ...[
-                _WifiCard(info: wifi),
-                const SizedBox(height: 12),
               ],
-            ],
-          ],
+            ),
+          ),
         ),
-      ),
+      ],
     );
   }
 }
@@ -304,7 +297,9 @@ class _WifiCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      info.ssid.isEmpty || info.ssid == '—' ? '(未广播)' : info.ssid,
+                      info.ssid.isEmpty || info.ssid == '—'
+                          ? '(未广播)'
+                          : info.ssid,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
@@ -358,8 +353,7 @@ class _WifiCard extends StatelessWidget {
                     : const Color(0xFF9AA3B2),
               ),
               BadgeChip(info.encryption, color: AppTheme.secondary),
-              BadgeChip('${info.clients.length} 台设备',
-                  color: AppTheme.primary),
+              BadgeChip('${info.clients.length} 台设备', color: AppTheme.primary),
             ],
           ),
           if (info.clients.isNotEmpty) ...[
@@ -371,9 +365,11 @@ class _WifiCard extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(vertical: 5),
                 child: Row(
                   children: [
-                    Icon(Icons.smartphone_rounded,
-                        size: 15,
-                        color: AppTheme.textSecondary(context)),
+                    Icon(
+                      Icons.smartphone_rounded,
+                      size: 15,
+                      color: AppTheme.textSecondary(context),
+                    ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
@@ -429,8 +425,9 @@ class _WifiEditDialog extends StatefulWidget {
 }
 
 class _WifiEditDialogState extends State<_WifiEditDialog> {
-  late final TextEditingController _ssidCtrl =
-      TextEditingController(text: widget.config.ssid);
+  late final TextEditingController _ssidCtrl = TextEditingController(
+    text: widget.config.ssid,
+  );
   final _keyCtrl = TextEditingController();
   bool _obscure = true;
   String? _error;
@@ -453,7 +450,8 @@ class _WifiEditDialogState extends State<_WifiEditDialog> {
       setState(() => _error = 'WiFi 名称不能超过 32 个字符');
       return;
     }
-    final keyValid = key.isEmpty ||
+    final keyValid =
+        key.isEmpty ||
         (key.length >= 8 && key.length <= 63) ||
         (key.length == 64 && RegExp(r'^[0-9A-Fa-f]{64}$').hasMatch(key));
     if (!keyValid) {
@@ -538,10 +536,7 @@ class _WifiEditDialogState extends State<_WifiEditDialog> {
           onPressed: () => Navigator.pop(context),
           child: const Text('取消'),
         ),
-        FilledButton(
-          onPressed: _submit,
-          child: const Text('保存并应用'),
-        ),
+        FilledButton(onPressed: _submit, child: const Text('保存并应用')),
       ],
     );
   }

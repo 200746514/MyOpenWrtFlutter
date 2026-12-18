@@ -11,10 +11,7 @@ import '../widgets/glass.dart';
 
 /// 网络接口页：状态、地址、流量与实时速率。
 class NetworkPage extends StatefulWidget {
-  const NetworkPage({super.key, this.active = true});
-
-  /// 当前是否为可见标签页；不可见时停止定时轮询，避免无谓请求。
-  final bool active;
+  const NetworkPage({super.key});
 
   @override
   State<NetworkPage> createState() => _NetworkPageState();
@@ -34,19 +31,7 @@ class _NetworkPageState extends State<NetworkPage> {
   void initState() {
     super.initState();
     _refresh();
-    if (widget.active) _startTimer();
-  }
-
-  @override
-  void didUpdateWidget(covariant NetworkPage oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.active && !oldWidget.active) {
-      _startTimer();
-      _refresh(silent: true);
-    } else if (!widget.active && oldWidget.active) {
-      _timer?.cancel();
-      _timer = null;
-    }
+    _startTimer();
   }
 
   void _startTimer() {
@@ -104,67 +89,72 @@ class _NetworkPageState extends State<NetworkPage> {
 
   @override
   Widget build(BuildContext context) {
-    return SafeArea(
-      bottom: false,
-      child: RefreshIndicator(
-        onRefresh: _refresh,
-        color: AppTheme.primary,
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 130),
-          children: [
-            PageHeader(
-              title: '网络',
-              subtitle: _list.isEmpty ? '接口状态与流量统计' : '共 ${_list.length} 个网络接口',
-              trailing: IconButton(
-                icon: const Icon(Icons.refresh_rounded, size: 22),
-                onPressed: _refresh,
-                tooltip: '刷新',
-              ),
-            ),
-            const SizedBox(height: 18),
-            if (_loading && _list.isEmpty)
-              const GlassCard(
-                child: SizedBox(
-                  height: 160,
-                  child: Center(
-                    child: CircularProgressIndicator(strokeWidth: 2.4),
-                  ),
-                ),
-              )
-            else if (_list.isEmpty)
-              GlassCard(
-                child: EmptyView(
-                  icon: Icons.lan_outlined,
-                  text: _error ?? '没有读取到网络接口',
-                  action: FilledButton.icon(
+    return Stack(
+      children: [
+        const Positioned.fill(child: AuroraBackground()),
+        SafeArea(
+          bottom: false,
+          child: RefreshIndicator(
+            onRefresh: _refresh,
+            color: AppTheme.primary,
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+              children: [
+                PageHeader(
+                  showBack: true,
+                  title: '网络',
+                  subtitle: _list.isEmpty
+                      ? '接口状态与流量统计'
+                      : '共 ${_list.length} 个网络接口',
+                  trailing: IconButton(
+                    icon: const Icon(Icons.refresh_rounded, size: 22),
                     onPressed: _refresh,
-                    icon: const Icon(Icons.refresh_rounded, size: 18),
-                    label: const Text('重试'),
+                    tooltip: '刷新',
                   ),
                 ),
-              )
-            else ...[
-              if (_error != null)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: BadgeChip(
-                    '刷新失败：$_error',
-                    color: const Color(0xFFD64545),
-                    icon: Icons.error_outline_rounded,
-                  ),
-                ),
-              for (final ni in _list) ...[
-                _InterfaceCard(
-                  info: ni,
-                  onTap: () => _showDetail(ni),
-                ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 18),
+                if (_loading && _list.isEmpty)
+                  const GlassCard(
+                    child: SizedBox(
+                      height: 160,
+                      child: Center(
+                        child: CircularProgressIndicator(strokeWidth: 2.4),
+                      ),
+                    ),
+                  )
+                else if (_list.isEmpty)
+                  GlassCard(
+                    child: EmptyView(
+                      icon: Icons.lan_outlined,
+                      text: _error ?? '没有读取到网络接口',
+                      action: FilledButton.icon(
+                        onPressed: _refresh,
+                        icon: const Icon(Icons.refresh_rounded, size: 18),
+                        label: const Text('重试'),
+                      ),
+                    ),
+                  )
+                else ...[
+                  if (_error != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: BadgeChip(
+                        '刷新失败：$_error',
+                        color: const Color(0xFFD64545),
+                        icon: Icons.error_outline_rounded,
+                      ),
+                    ),
+                  for (final ni in _list) ...[
+                    _InterfaceCard(info: ni, onTap: () => _showDetail(ni)),
+                    const SizedBox(height: 12),
+                  ],
+                ],
               ],
-            ],
-          ],
+            ),
+          ),
         ),
-      ),
+      ],
     );
   }
 
@@ -192,7 +182,9 @@ class _NetworkPageState extends State<NetworkPage> {
                       width: 38,
                       height: 4,
                       decoration: BoxDecoration(
-                        color: AppTheme.textSecondary(ctx).withValues(alpha: 0.3),
+                        color: AppTheme.textSecondary(
+                          ctx,
+                        ).withValues(alpha: 0.3),
                         borderRadius: BorderRadius.circular(2),
                       ),
                     ),
@@ -210,10 +202,12 @@ class _NetworkPageState extends State<NetworkPage> {
                         ),
                       ),
                       const SizedBox(width: 8),
-                      BadgeChip(ni.up ? 'UP' : 'DOWN',
-                          color: ni.up
-                              ? const Color(0xFF27C281)
-                              : const Color(0xFF9AA3B2)),
+                      BadgeChip(
+                        ni.up ? 'UP' : 'DOWN',
+                        color: ni.up
+                            ? const Color(0xFF27C281)
+                            : const Color(0xFF9AA3B2),
+                      ),
                     ],
                   ),
                   const SizedBox(height: 14),
@@ -299,10 +293,7 @@ class _InterfaceCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              BadgeChip(
-                info.protocolText,
-                color: AppTheme.secondary,
-              ),
+              BadgeChip(info.protocolText, color: AppTheme.secondary),
               const Spacer(),
               Text(
                 info.up ? '在线' : '离线',
@@ -339,9 +330,7 @@ class _InterfaceCard extends StatelessWidget {
               Container(
                 width: 1,
                 height: 30,
-                color: Theme.of(context)
-                    .dividerColor
-                    .withValues(alpha: 0.6),
+                color: Theme.of(context).dividerColor.withValues(alpha: 0.6),
               ),
               Expanded(
                 child: Padding(
@@ -419,10 +408,7 @@ class _TrafficInfo extends StatelessWidget {
           alignment: Alignment.centerLeft,
           child: Text(
             total,
-            style: const TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w700,
-            ),
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
           ),
         ),
       ],

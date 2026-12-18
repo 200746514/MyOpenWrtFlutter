@@ -14,20 +14,14 @@ class GlassNavItem {
 
 /// 仿 iPhone 的毛玻璃悬浮底部导航栏。
 class GlassNavBar extends StatelessWidget {
-  const GlassNavBar({
-    super.key,
-    required this.index,
-    required this.onChanged,
-  });
+  const GlassNavBar({super.key, required this.index, required this.onChanged});
 
   final int index;
   final ValueChanged<int> onChanged;
 
   static const items = <GlassNavItem>[
     GlassNavItem(Icons.dashboard_outlined, Icons.dashboard_rounded, '概览'),
-    GlassNavItem(Icons.lan_outlined, Icons.lan_rounded, '网络'),
     GlassNavItem(Icons.devices_outlined, Icons.devices_rounded, '设备'),
-    GlassNavItem(Icons.wifi_outlined, Icons.wifi_rounded, 'WiFi'),
     GlassNavItem(Icons.settings_outlined, Icons.settings_rounded, '设置'),
   ];
 
@@ -38,7 +32,12 @@ class GlassNavBar extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
 
     return Padding(
-      padding: EdgeInsets.fromLTRB(16, 0, 16, bottomInset > 0 ? bottomInset + 4 : 14),
+      padding: EdgeInsets.fromLTRB(
+        16,
+        0,
+        16,
+        bottomInset > 0 ? bottomInset + 4 : 14,
+      ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(30),
         child: BackdropFilter(
@@ -84,8 +83,9 @@ class GlassNavBar extends StatelessWidget {
                         ),
                         decoration: BoxDecoration(
                           color: selected
-                              ? AppTheme.primary
-                                  .withValues(alpha: dark ? 0.24 : 0.14)
+                              ? AppTheme.primary.withValues(
+                                  alpha: dark ? 0.24 : 0.14,
+                                )
                               : Colors.transparent,
                           borderRadius: BorderRadius.circular(18),
                         ),
@@ -97,7 +97,9 @@ class GlassNavBar extends StatelessWidget {
                               size: 21,
                               color: selected
                                   ? AppTheme.primary
-                                  : scheme.onSurfaceVariant.withValues(alpha: 0.85),
+                                  : scheme.onSurfaceVariant.withValues(
+                                      alpha: 0.85,
+                                    ),
                             ),
                             const SizedBox(height: 2),
                             Text(
@@ -110,8 +112,9 @@ class GlassNavBar extends StatelessWidget {
                                     : FontWeight.w500,
                                 color: selected
                                     ? AppTheme.primary
-                                    : scheme.onSurfaceVariant
-                                        .withValues(alpha: 0.80),
+                                    : scheme.onSurfaceVariant.withValues(
+                                        alpha: 0.80,
+                                      ),
                               ),
                             ),
                           ],

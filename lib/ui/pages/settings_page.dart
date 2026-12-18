@@ -5,8 +5,10 @@ import '../../models/models.dart';
 import '../theme.dart';
 import '../widgets/dialogs.dart';
 import '../widgets/glass.dart';
+import 'network_page.dart';
+import 'wifi_page.dart';
 
-/// 设置页：路由器连接配置与关于信息。
+/// 设置页：路由器连接配置、网络与无线入口、维护操作与关于信息。
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
 
@@ -36,9 +38,7 @@ class _SettingsPageState extends State<SettingsPage> {
     _userCtrl = TextEditingController(text: config.username);
     _passCtrl = TextEditingController(text: config.password);
     _useHttps = config.useHttps;
-    _status = _api.hasSession
-        ? '已连接：${config.displayName}'
-        : '已保存配置，尚未连接';
+    _status = _api.hasSession ? '已连接：${config.displayName}' : '已保存配置，尚未连接';
   }
 
   @override
@@ -128,6 +128,35 @@ class _SettingsPageState extends State<SettingsPage> {
     showToast(context, '已断开登录');
   }
 
+  void _openPage(Widget page) {
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
+  }
+
+  Future<void> _reboot() async {
+    if (!_api.hasSession) {
+      showToast(context, '请先连接路由器');
+      return;
+    }
+    final ok = await showConfirmDialog(
+      context,
+      title: '重启路由器',
+      message: '确定要重启路由器吗？重启期间网络将中断约 1-2 分钟。',
+      confirmText: '重启',
+      danger: true,
+    );
+    if (!ok || !mounted) return;
+    showToast(context, '正在重启路由器…');
+    try {
+      await _api.reboot();
+      if (!mounted) return;
+      showToast(context, '重启命令已发送，请等待路由器重新上线');
+      setState(() => _status = '路由器正在重启，稍后重新连接');
+    } catch (e) {
+      if (!mounted) return;
+      showToast(context, '重启失败：${e is ApiException ? e.message : e}');
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final connected = _api.hasSession;
@@ -142,10 +171,11 @@ class _SettingsPageState extends State<SettingsPage> {
             trailing: Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
               decoration: BoxDecoration(
-                color: (connected
-                        ? const Color(0xFF27C281)
-                        : const Color(0xFF9AA3B2))
-                    .withValues(alpha: 0.14),
+                color:
+                    (connected
+                            ? const Color(0xFF27C281)
+                            : const Color(0xFF9AA3B2))
+                        .withValues(alpha: 0.14),
                 borderRadius: BorderRadius.circular(20),
               ),
               child: Row(
@@ -199,7 +229,9 @@ class _SettingsPageState extends State<SettingsPage> {
                       flex: 3,
                       child: Container(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 12, vertical: 4),
+                          horizontal: 12,
+                          vertical: 4,
+                        ),
                         decoration: BoxDecoration(
                           color: AppTheme.isDark(context)
                               ? Colors.white.withValues(alpha: 0.05)
@@ -214,8 +246,10 @@ class _SettingsPageState extends State<SettingsPage> {
                         child: Row(
                           children: [
                             const Expanded(
-                              child: Text('HTTPS',
-                                  style: TextStyle(fontSize: 13.5)),
+                              child: Text(
+                                'HTTPS',
+                                style: TextStyle(fontSize: 13.5),
+                              ),
                             ),
                             Switch.adaptive(
                               value: _useHttps,
@@ -224,9 +258,7 @@ class _SettingsPageState extends State<SettingsPage> {
                                 _useHttps = v;
                                 final port =
                                     int.tryParse(_portCtrl.text.trim()) ?? 0;
-                                if (port == 0 ||
-                                    port == 80 ||
-                                    port == 443) {
+                                if (port == 0 || port == 80 || port == 443) {
                                   _portCtrl.text = v ? '443' : '80';
                                 }
                               }),
@@ -335,6 +367,30 @@ class _SettingsPageState extends State<SettingsPage> {
                 child: const Text('断开登录'),
               ),
             ),
+          const SectionTitle('网络与无线'),
+          ActionTile(
+            icon: Icons.lan_rounded,
+            label: '网络接口',
+            sublabel: '接口状态、地址与实时流量',
+            color: AppTheme.primary,
+            onTap: () => _openPage(const NetworkPage()),
+          ),
+          const SizedBox(height: 10),
+          ActionTile(
+            icon: Icons.wifi_rounded,
+            label: 'WiFi',
+            sublabel: '无线状态、关联客户端与名称密码',
+            color: AppTheme.secondary,
+            onTap: () => _openPage(const WifiPage()),
+          ),
+          const SectionTitle('维护'),
+          ActionTile(
+            icon: Icons.restart_alt_rounded,
+            label: '重启路由器',
+            sublabel: '网络会中断约 1-2 分钟',
+            color: const Color(0xFFD64545),
+            onTap: _reboot,
+          ),
           const SectionTitle('关于'),
           GlassCard(
             child: Column(

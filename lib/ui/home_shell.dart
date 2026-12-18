@@ -2,11 +2,10 @@ import 'package:flutter/material.dart';
 
 import 'pages/dashboard_page.dart';
 import 'pages/devices_page.dart';
-import 'pages/network_page.dart';
 import 'pages/openclash_page.dart';
+import 'pages/openconnect_page.dart';
 import 'pages/services_page.dart';
 import 'pages/settings_page.dart';
-import 'pages/wifi_page.dart';
 import 'theme.dart';
 import 'widgets/glass_nav_bar.dart';
 
@@ -33,15 +32,21 @@ class _HomeShellState extends State<HomeShell> {
   }
 
   void _openServices() {
-    Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const ServicesPage()),
-    );
+    Navigator.of(
+      context,
+    ).push(MaterialPageRoute(builder: (_) => const ServicesPage()));
   }
 
   void _openOpenClash() {
-    Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const OpenClashPage()),
-    );
+    Navigator.of(
+      context,
+    ).push(MaterialPageRoute(builder: (_) => const OpenClashPage()));
+  }
+
+  void _openOpenConnect() {
+    Navigator.of(
+      context,
+    ).push(MaterialPageRoute(builder: (_) => const OpenConnectPage()));
   }
 
   Widget _buildPage(int index) {
@@ -49,16 +54,13 @@ class _HomeShellState extends State<HomeShell> {
       case 0:
         return DashboardPage(
           active: _index == 0,
-          onOpenSettings: () => _select(4),
+          onOpenSettings: () => _select(2),
           onOpenServices: _openServices,
           onOpenOpenClash: _openOpenClash,
+          onOpenOpenConnect: _openOpenConnect,
         );
       case 1:
-        return NetworkPage(active: _index == 1);
-      case 2:
-        return DevicesPage(active: _index == 2);
-      case 3:
-        return WifiPage(active: _index == 3);
+        return DevicesPage(active: _index == 1);
       default:
         return const SettingsPage();
     }
@@ -76,7 +78,7 @@ class _HomeShellState extends State<HomeShell> {
             child: IndexedStack(
               index: _index,
               children: List.generate(
-                5,
+                3,
                 (i) => _visited.contains(i)
                     ? _buildPage(i)
                     : const SizedBox.shrink(),
