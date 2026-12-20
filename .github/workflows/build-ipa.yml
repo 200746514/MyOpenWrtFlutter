@@ -16,16 +16,33 @@ jobs:
           /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity dict" ios/Runner/Info.plist || true
           /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity:NSAllowsLocalNetworking bool true" ios/Runner/Info.plist || true
           /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity:NSAllowsArbitraryLoads bool true" ios/Runner/Info.plist || true
-          /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName MyOpenWrt-v3" ios/Runner/Info.plist || /usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string MyOpenWrt-v3" ios/Runner/Info.plist
-          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString 0.1.3" ios/Runner/Info.plist || true
-          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion 3" ios/Runner/Info.plist || true
+          /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName MyOpenWrt-v4" ios/Runner/Info.plist || /usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string MyOpenWrt-v4" ios/Runner/Info.plist
+          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString 0.1.4" ios/Runner/Info.plist || true
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion 4" ios/Runner/Info.plist || true
+      - run: |
+          python3 << 'PY'
+          import pathlib
+          p = pathlib.Path('ios/Runner/AppDelegate.swift')
+          s = p.read_text()
+          if 'import Network' not in s:
+              s = s.replace('import Flutter', 'import Flutter\nimport Network', 1)
+          code = '    let browser = NWBrowser(for: .bonjour(type: "_http._tcp", domain: nil), using: .tcp)\n    browser.stateUpdateHandler = { _ in }\n    browser.start(queue: .main)\n'
+          if 'NWBrowser' not in s:
+              if 'return super.application' in s:
+                  s = s.replace('return super.application', code + '    return super.application', 1)
+              else:
+                  idx = s.rfind('return')
+                  s = s[:idx] + code.strip() + '\n    ' + s[idx:]
+          p.write_text(s)
+          print(p.read_text())
+          PY
       - run: flutter pub get
       - run: flutter build ios --release --no-codesign
       - run: |
           mkdir -p Payload
           cp -r build/ios/iphoneos/Runner.app Payload/
-          zip -r MyOpenWrt-v3.ipa Payload
+          zip -r MyOpenWrt-v4.ipa Payload
       - uses: actions/upload-artifact@v4
         with:
-          name: MyOpenWrt-v3-ipa
-          path: MyOpenWrt-v3.ipa
+          name: MyOpenWrt-v4-ipa
+          path: MyOpenWrt-v4.ipa
